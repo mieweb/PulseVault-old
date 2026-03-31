@@ -36,7 +36,10 @@ module.exports = fp(async function (fastify, opts) {
     // Report issue
     reportIssue: {
       uploadDir: process.env.REPORT_ISSUE_UPLOAD_DIR || '/mnt/media/report-issues',
+      tusDir: process.env.REPORT_ISSUE_TUS_DIR || '/mnt/media/report-issues/tus',
       maxZipBytes: parseInt(process.env.REPORT_ISSUE_MAX_ZIP_BYTES || '26214400', 10),
+      tusExpirationMs: parseInt(process.env.REPORT_ISSUE_TUS_EXPIRATION_MS || '86400000', 10),
+      tusCleanupIntervalMs: parseInt(process.env.REPORT_ISSUE_TUS_CLEANUP_INTERVAL_MS || '60000', 10),
       githubToken: process.env.GITHUB_TOKEN || '',
       githubRepoOwner: process.env.GITHUB_REPO_OWNER || '',
       githubRepoName: process.env.GITHUB_REPO_NAME || '',
@@ -92,7 +95,7 @@ module.exports = fp(async function (fastify, opts) {
   }
 
   // Ensure storage directories exist
-  const dirs = [config.mediaRoot, config.uploadDir, config.videoDir, config.auditDir, config.reportIssue.uploadDir]
+  const dirs = [config.mediaRoot, config.uploadDir, config.videoDir, config.auditDir, config.reportIssue.uploadDir, config.reportIssue.tusDir]
   for (const dir of dirs) {
     try {
       if (!fs.existsSync(dir)) {
@@ -109,9 +112,10 @@ module.exports = fp(async function (fastify, opts) {
         config.videoDir = path.join(tempBase, 'videos')
         config.auditDir = path.join(tempBase, 'audit')
         config.reportIssue.uploadDir = path.join(tempBase, 'report-issues')
+        config.reportIssue.tusDir = path.join(tempBase, 'report-issues', 'tus')
         
         // Create temp directories
-        for (const tempDir of [config.mediaRoot, config.uploadDir, config.videoDir, config.auditDir, config.reportIssue.uploadDir]) {
+        for (const tempDir of [config.mediaRoot, config.uploadDir, config.videoDir, config.auditDir, config.reportIssue.uploadDir, config.reportIssue.tusDir]) {
           if (!fs.existsSync(tempDir)) {
             fs.mkdirSync(tempDir, { recursive: true, mode: 0o750 })
           }
