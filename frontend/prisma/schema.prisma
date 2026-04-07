@@ -25,6 +25,7 @@ model User {
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
   accounts      Account[]
+  apiTokens     ApiToken[]
   role          String?
   banned        Boolean?  @default(false)
   banReason     String?
@@ -112,4 +113,25 @@ model Apikey {
   @@index([referenceId])
   @@index([key])
   @@map("apikey")
+}
+
+model ApiToken {
+  id        String    @id
+  name      String
+  tokenHash String
+  prefix    String
+  permissions String[]
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  lastUsedAt DateTime?
+  expiresAt DateTime?
+  revokedAt DateTime?
+
+  @@index([userId])
+  @@index([prefix])
+  @@index([revokedAt])
+  @@index([expiresAt])
+  @@map("api_token")
 }

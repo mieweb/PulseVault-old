@@ -1,10 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { Session } from "@/lib/auth";
 import { Shield } from "lucide-react";
 import AdminApiKeys from "./admin-api-keys";
+import AdminApiTokens from "./admin-api-tokens";
 
 export default function AdminClient({ session }: { session: Session }) {
+  const [activeTab, setActiveTab] = useState<"api-keys" | "api-tokens">("api-keys");
+
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -52,11 +56,33 @@ export default function AdminClient({ session }: { session: Session }) {
             </div>
           </div>
 
-          <div className="border-t border-border pt-6 mt-6">
-            <h2 className="text-xl font-semibold text-card-foreground mb-4">
-              API keys for external apps
-            </h2>
-            <AdminApiKeys />
+          <div className="border-t border-border pt-6 mt-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab("api-keys")}
+                className={`px-3 py-1.5 rounded-md text-sm font-medium border transition-colors ${
+                  activeTab === "api-keys"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background text-muted-foreground border-border hover:text-card-foreground"
+                }`}
+              >
+                API Keys
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("api-tokens")}
+                className={`px-3 py-1.5 rounded-md text-sm font-medium border transition-colors ${
+                  activeTab === "api-tokens"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background text-muted-foreground border-border hover:text-card-foreground"
+                }`}
+              >
+                API Tokens
+              </button>
+            </div>
+
+            {activeTab === "api-keys" ? <AdminApiKeys /> : <AdminApiTokens />}
           </div>
         </div>
       </div>

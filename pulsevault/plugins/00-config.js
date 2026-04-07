@@ -32,6 +32,8 @@ module.exports = fp(async function (fastify, opts) {
     hmacSecret: process.env.HMAC_SECRET || 'change-me-in-production',
     tokenExpirySeconds: parseInt(process.env.TOKEN_EXPIRY_SECONDS || '300', 10),
     requireUploadToken: process.env.REQUIRE_UPLOAD_TOKEN !== 'false', // Default: true (require token)
+    internalAdminSecret: process.env.INTERNAL_ADMIN_SECRET || '',
+    frontendInternalUrl: process.env.FRONTEND_INTERNAL_URL || process.env.BETTER_AUTH_URL || '',
 
     // Redis
     // Default to Docker container name 'pulsevault-redis' (works in Docker network)
@@ -75,6 +77,14 @@ module.exports = fp(async function (fastify, opts) {
   // Warn if using default HMAC secret in production
   if (config.nodeEnv === 'production' && config.hmacSecret === 'change-me-in-production') {
     fastify.log.warn('⚠️  Using default HMAC_SECRET in production! Please set a secure secret.')
+  }
+
+  if (!config.internalAdminSecret) {
+    fastify.log.warn('INTERNAL_ADMIN_SECRET is not configured; admin token routes will reject requests')
+  }
+
+  if (!config.frontendInternalUrl) {
+    fastify.log.warn('FRONTEND_INTERNAL_URL is not configured; admin token routes cannot reach frontend internal API')
   }
 
   // Ensure storage directories exist
