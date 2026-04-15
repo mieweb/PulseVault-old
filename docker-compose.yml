@@ -21,6 +21,8 @@ services:
       dockerfile: Dockerfile
     container_name: pulsevault-backend
     restart: unless-stopped
+    env_file:
+      - ./pulsevault/.env
     # Ports not exposed - accessed via nginx only (internal Docker network)
     # Environment variables loaded from .env file in pulsevault directory
     environment:
@@ -53,6 +55,8 @@ services:
       dockerfile: Dockerfile.worker
     # Note: container_name removed to allow scaling with replicas
     restart: unless-stopped
+    env_file:
+      - ./pulsevault/.env
     # Environment variables loaded from .env file in pulsevault directory
     environment:
       - MEDIA_ROOT=/media
@@ -73,6 +77,8 @@ services:
       dockerfile: Dockerfile
     container_name: pulsevault-frontend
     restart: unless-stopped
+    env_file:
+      - ./frontend/.env
     environment:
       - NODE_ENV=production
     # Ports not exposed - accessed via nginx only (internal Docker network)
