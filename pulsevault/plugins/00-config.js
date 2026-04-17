@@ -35,6 +35,19 @@ module.exports = fp(async function (fastify, opts) {
     internalAdminSecret: process.env.INTERNAL_ADMIN_SECRET || '',
     frontendInternalUrl: process.env.FRONTEND_INTERNAL_URL || process.env.BETTER_AUTH_URL || '',
 
+    // Report issue
+    reportIssue: {
+      uploadDir: process.env.REPORT_ISSUE_UPLOAD_DIR || '/mnt/media/report-issues',
+      tusDir: process.env.REPORT_ISSUE_TUS_DIR || '/mnt/media/report-issues/tus',
+      maxZipBytes: parseInt(process.env.REPORT_ISSUE_MAX_ZIP_BYTES || '26214400', 10),
+      tusExpirationMs: parseInt(process.env.REPORT_ISSUE_TUS_EXPIRATION_MS || '86400000', 10),
+      tusCleanupIntervalMs: parseInt(process.env.REPORT_ISSUE_TUS_CLEANUP_INTERVAL_MS || '60000', 10),
+      githubToken: process.env.GITHUB_TOKEN || '',
+      githubRepoOwner: process.env.GITHUB_REPO_OWNER || '',
+      githubRepoName: process.env.GITHUB_REPO_NAME || '',
+      githubTimeoutMs: parseInt(process.env.REPORT_ISSUE_TIMEOUT_MS || '10000', 10)
+    },
+
     // Redis
     // Default to Docker container name 'pulsevault-redis' (works in Docker network)
     // Override with REDIS_HOST env var for local development (use 'localhost')
@@ -79,6 +92,8 @@ module.exports = fp(async function (fastify, opts) {
     fastify.log.warn('⚠️  Using default HMAC_SECRET in production! Please set a secure secret.')
   }
 
+  if (!config.reportIssue.githubToken || !config.reportIssue.githubRepoOwner || !config.reportIssue.githubRepoName) {
+    fastify.log.warn('Report issue GitHub integration is not fully configured (missing GITHUB_TOKEN, GITHUB_REPO_OWNER, or GITHUB_REPO_NAME).')
   if (!config.internalAdminSecret) {
     fastify.log.warn('INTERNAL_ADMIN_SECRET is not configured; admin token routes will reject requests')
   }
@@ -88,7 +103,7 @@ module.exports = fp(async function (fastify, opts) {
   }
 
   // Ensure storage directories exist
-  const dirs = [config.mediaRoot, config.uploadDir, config.videoDir, config.auditDir]
+  const dirs = [config.mediaRoot, config.uploadDir, config.videoDir, config.auditDir, config.reportIssue.uploadDir, config.reportIssue.tusDir]
   for (const dir of dirs) {
     try {
       if (!fs.existsSync(dir)) {
@@ -104,9 +119,11 @@ module.exports = fp(async function (fastify, opts) {
         config.uploadDir = path.join(tempBase, 'uploads')
         config.videoDir = path.join(tempBase, 'videos')
         config.auditDir = path.join(tempBase, 'audit')
+        config.reportIssue.uploadDir = path.join(tempBase, 'report-issues')
+        config.reportIssue.tusDir = path.join(tempBase, 'report-issues', 'tus')
         
         // Create temp directories
-        for (const tempDir of [config.mediaRoot, config.uploadDir, config.videoDir, config.auditDir]) {
+        for (const tempDir of [config.mediaRoot, config.uploadDir, config.videoDir, config.auditDir, config.reportIssue.uploadDir, config.reportIssue.tusDir]) {
           if (!fs.existsSync(tempDir)) {
             fs.mkdirSync(tempDir, { recursive: true, mode: 0o750 })
           }
