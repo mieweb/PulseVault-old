@@ -90,10 +90,10 @@ module.exports = async function (fastify, opts) {
           type: 'object',
           properties: {
             success: { type: 'boolean' },
+            issueId: { type: 'string' },
             issueNumber: { type: 'number' },
             issueUrl: { type: 'string' },
-            uploadId: { type: ['string', 'null'] },
-            downloadUrl: { type: ['string', 'null'] }
+            uploadId: { type: ['string', 'null'] }
           }
         }
       }
@@ -185,11 +185,31 @@ module.exports = async function (fastify, opts) {
       }
     }
 
-    const downloadUrl = uploadedZip ? `${getServerBaseUrl(request, fastify.config)}/api/report_issue/download/${uploadedZip.uploadId}` : null
-    const downloadLinkMarkdown = downloadUrl ? `[Download diagnostic zip](${downloadUrl})` : null
-    const issueBody = uploadedZip
-      ? `${description}\n\n---\nAttached diagnostic zip:\n${downloadLinkMarkdown}`
-      : description
+    // Step 1: Persist the issue in the PulseVault database
+    let issueId
+    try {
+      issueId = await createIssueRecord({
+        summary,
+        description,
+        uploadId: uploadedZip ? uploadedZip.uploadId : null,
+        frontendInternalUrl: fastify.config.frontendInternalUrl,
+        internalAdminSecret: fastify.config.internalAdminSecret
+      })
+    } catch (err) {
+      if (uploadedZip) {
+        await cleanupUpload(fastify.config.reportIssue.uploadDir, uploadedZip.uploadId)
+      }
+      fastify.log.error({ err }, 'Failed to create issue record in database')
+      return reply.internalServerError('Failed to create issue record')
+    }
+
+    // Step 2: Build and post the GitHub issue pointing back to PulseVault
+    const issueViewUrl = fastify.config.frontendPublicUrl
+      ? `${fastify.config.frontendPublicUrl}/issue-view/${issueId}`
+      : null
+    const issueBody = issueViewUrl
+      ? `View this issue on PulseVault: ${issueViewUrl}`
+      : `Issue ID: ${issueId}`
     const payload = {
       title: summary,
       body: issueBody
@@ -213,6 +233,8 @@ module.exports = async function (fastify, opts) {
 
       ghBody = await ghResponse.json().catch(() => ({}))
     } catch (err) {
+      // GitHub call failed — clean up the DB record and any zip
+      await deleteIssueRecord(issueId, fastify.config.frontendInternalUrl, fastify.config.internalAdminSecret).catch(() => {})
       if (uploadedZip) {
         await cleanupUpload(fastify.config.reportIssue.uploadDir, uploadedZip.uploadId)
       }
@@ -221,6 +243,7 @@ module.exports = async function (fastify, opts) {
     }
 
     if (!ghResponse.ok) {
+      await deleteIssueRecord(issueId, fastify.config.frontendInternalUrl, fastify.config.internalAdminSecret).catch(() => {})
       if (uploadedZip) {
         await cleanupUpload(fastify.config.reportIssue.uploadDir, uploadedZip.uploadId)
       }
@@ -228,12 +251,17 @@ module.exports = async function (fastify, opts) {
       return reply.code(502).send({ error: 'GitHub issue creation failed' })
     }
 
+    // Step 3: Back-fill GitHub metadata onto the issue record
+    await updateIssueGithubMeta(issueId, ghBody.number, ghBody.html_url, fastify.config.frontendInternalUrl, fastify.config.internalAdminSecret).catch((err) => {
+      fastify.log.warn({ err, issueId }, 'Failed to update issue with GitHub metadata')
+    })
+
     return reply.code(201).send({
       success: true,
+      issueId,
       issueNumber: ghBody.number,
       issueUrl: ghBody.html_url,
-      uploadId: uploadedZip ? uploadedZip.uploadId : null,
-      downloadUrl
+      uploadId: uploadedZip ? uploadedZip.uploadId : null
     })
   })
 
@@ -251,6 +279,13 @@ module.exports = async function (fastify, opts) {
       }
     }
   }, async (request, reply) => {
+    // This endpoint is internal-only; public downloads are proxied through the frontend
+    const expectedSecret = fastify.config.internalAdminSecret
+    const providedSecret = request.headers['x-internal-admin-secret']
+    if (!expectedSecret || !providedSecret || providedSecret !== expectedSecret) {
+      return reply.unauthorized('Unauthorized')
+    }
+
     const { uuid } = request.params
     const baseDir = path.resolve(fastify.config.reportIssue.uploadDir)
     const reportPath = path.resolve(baseDir, uuid, 'report.zip')
@@ -269,6 +304,51 @@ module.exports = async function (fastify, opts) {
       .header('Content-Type', 'application/zip')
       .header('Content-Disposition', 'attachment; filename="report.zip"')
       .send(zipBuffer)
+  })
+}
+
+async function createIssueRecord({ summary, description, uploadId, frontendInternalUrl, internalAdminSecret }) {
+  if (!frontendInternalUrl || !internalAdminSecret) {
+    throw new Error('FRONTEND_INTERNAL_URL or INTERNAL_ADMIN_SECRET is not configured')
+  }
+
+  const base = frontendInternalUrl.replace(/\/$/, '')
+  const response = await fetch(`${base}/api/internal/issues`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-internal-admin-secret': internalAdminSecret
+    },
+    body: JSON.stringify({ summary, description, uploadId: uploadId ?? null })
+  })
+
+  const payload = await response.json().catch(() => null)
+  if (!response.ok || !payload?.issue?.id) {
+    throw new Error(payload?.error ?? 'Failed to create issue record')
+  }
+
+  return payload.issue.id
+}
+
+async function deleteIssueRecord(issueId, frontendInternalUrl, internalAdminSecret) {
+  if (!frontendInternalUrl || !internalAdminSecret) return
+  const base = frontendInternalUrl.replace(/\/$/, '')
+  await fetch(`${base}/api/internal/issues/${issueId}/delete`, {
+    method: 'POST',
+    headers: { 'x-internal-admin-secret': internalAdminSecret }
+  })
+}
+
+async function updateIssueGithubMeta(issueId, githubIssueNumber, githubIssueUrl, frontendInternalUrl, internalAdminSecret) {
+  if (!frontendInternalUrl || !internalAdminSecret) return
+  const base = frontendInternalUrl.replace(/\/$/, '')
+  await fetch(`${base}/api/internal/issues/${issueId}`, {
+    method: 'PATCH',
+    headers: {
+      'content-type': 'application/json',
+      'x-internal-admin-secret': internalAdminSecret
+    },
+    body: JSON.stringify({ githubIssueNumber, githubIssueUrl })
   })
 }
 

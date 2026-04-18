@@ -34,6 +34,7 @@ module.exports = fp(async function (fastify, opts) {
     requireUploadToken: process.env.REQUIRE_UPLOAD_TOKEN !== 'false', // Default: true (require token)
     internalAdminSecret: process.env.INTERNAL_ADMIN_SECRET || '',
     frontendInternalUrl: process.env.FRONTEND_INTERNAL_URL || process.env.BETTER_AUTH_URL || '',
+    frontendPublicUrl: process.env.FRONTEND_PUBLIC_URL || '',
 
     // Report issue
     reportIssue: {
@@ -94,6 +95,8 @@ module.exports = fp(async function (fastify, opts) {
 
   if (!config.reportIssue.githubToken || !config.reportIssue.githubRepoOwner || !config.reportIssue.githubRepoName) {
     fastify.log.warn('Report issue GitHub integration is not fully configured (missing GITHUB_TOKEN, GITHUB_REPO_OWNER, or GITHUB_REPO_NAME).')
+  }
+
   if (!config.internalAdminSecret) {
     fastify.log.warn('INTERNAL_ADMIN_SECRET is not configured; admin token routes will reject requests')
   }
