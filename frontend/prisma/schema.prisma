@@ -135,3 +135,19 @@ model ApiToken {
   @@index([expiresAt])
   @@map("api_token")
 }
+
+model Issue {
+  id                String    @id
+  summary           String
+  description       String
+  uploadId          String?
+  status            String    @default("open")
+  githubIssueNumber Int?
+  githubIssueUrl    String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  closedAt          DateTime?
+
+  @@index([status])
+  @@map("issue")
+}
